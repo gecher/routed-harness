@@ -1,0 +1,71 @@
+# Copperline routing policy
+# Owner: tooling team. Change only through a reviewed pull request, and only when
+# tuning runs show the new version does better. Bump the version on every change.
+version: "0.1.0"
+
+# Which models the router may use, cheapest tier first.
+# Prices are US dollars per million tokens, copied from the providers' price pages
+# (see interim/SOURCES.md). cache_lifetime_s is how long the provider keeps a
+# prompt cache after its last use.
+tiers:
+  cheap:
+    model: openai/gpt-6-luna
+    price: { input: 0.05, cache_write: 0.0625, cache_read: 0.005, output: 0.25 }
+    cache_lifetime_s: 1800
+  mid:
+    model: anthropic/claude-sonnet-5.5
+    price: { input: 2.00, cache_write: 2.50, cache_read: 0.10, output: 10.00 }
+    cache_lifetime_s: 300
+  frontier:
+    model: anthropic/claude-opus-5.5
+    price: { input: 4.00, cache_write: 5.00, cache_read: 0.20, output: 20.00 }
+    cache_lifetime_s: 300
+
+# Configuration A in the evaluation: the model a session uses when routing is off.
+pinned_model: anthropic/claude-opus-5.5
+
+# Where a new task starts if the engine has no opinion.
+start_tier: mid
+
+# Spending limit for one task. Above 80% of it, the router stops stepping up
+# (except to meet a sensitive-path minimum).
+cost_ceiling_usd_per_task: 1.50
+ceiling_warning_fraction: 0.8
+
+# Latency goal for one model call (median of the last 5 calls). If the current
+# model is slower than this and nothing is failing, the router may step down.
+latency_target_s: 20
+
+# Sensitive work: if the task names, or the agent edits, a file under one of
+# these folders, the router never goes below this tier for the rest of the task.
+sensitive_paths: [payments/, auth/, lib/money/]
+sensitive_min_tier: frontier
+
+# Step up one tier when any of these happen.
+step_up:
+  failed_commands_in_last_3_turns: 2   # two failed shell commands recently
+  failing_tests_not_improving_turns: 3 # tests still failing after 3 turns
+  same_file_edits: 4                   # the same file edited 4 times in a row
+  turns_without_progress: 6            # 6 turns with no successful edit or test improvement
+  # A step up for failures happens even if the switch costs more on the next call.
+  ignore_switch_cost: true
+
+# Step down one tier only when all of these hold.
+step_down:
+  min_turns_on_current_tier: 3     # stay at least 3 turns after any switch
+  no_failures_in_last_turns: 3     # no failed command or failing test for 3 turns
+  min_engine_confidence: 0.6       # the engine is at least this sure
+
+# Do not switch when the current cache is warm and the switch would not pay
+# for itself within this many calls (counting the cache write it causes).
+no_switch:
+  payback_horizon_calls: 5
+  # Change reasoning effort only at moments when the cache is already cold
+  # (start of task, after compaction, after the cache expired, sub-task start),
+  # because providers rebuild the cache when effort changes.
+  effort_change_only_when_cold: true
+
+# Sub-tasks get a fresh context with a written spec, so their cache is cold
+# anyway. The router may pick any allowed tier for them; floors still apply.
+subtask:
+  default_tier: cheap

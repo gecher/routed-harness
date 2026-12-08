@@ -1,0 +1,13 @@
+{
+  "routed": [
+    "mid",
+    "mid",
+    "frontier",
+    "frontier"
+  ],
+  "setModelMidRun": [
+    "frontier",
+    "cheap"
+  ],
+  "traceDir": "/tmp/router-e2e-uhwgwH/traces"
+}
