@@ -159,3 +159,9 @@ test("features: failed commands, failing tests, repeated edits, prefix from usag
 	assert.equal(f.prefixTokens, 1150);
 	assert.deepEqual(parseTests("Tests: 1 failed, 9 passed"), { failed: 1, passed: 9 });
 });
+
+test("start tier is used when the engine is unsure", () => {
+	const d = decide(args({ currentTier: null, currentEffort: null, advice: { tier: "frontier", effort: "medium", confidence: 0.3, reason: "x" } }));
+	assert.equal(d.tier, policy.start_tier);
+	assert.equal(d.rule, "task_start_default_tier");
+});

@@ -91,7 +91,9 @@ export function explain(r: DecisionRecord): string {
 
 const RULE_WORDS: Record<string, string> = {
 	task_start: "start of task, picked from the task text",
+	task_start_default_tier: "start of task; the engine was unsure, so the policy start tier",
 	subtask_start: "new sub-task with a fresh context",
+	subtask_default_tier: "new sub-task; the engine was unsure, so the policy sub-task tier",
 	engine_advice: "followed the engine's advice",
 	stay: "nothing calls for a change",
 	step_up: "the run is struggling (policy step-up rule)",

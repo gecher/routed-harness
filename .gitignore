@@ -3,3 +3,5 @@ node_modules/
 *.env
 .pi/
 plugin/test/e2e/*.jsonl
+tests/fixtures/
+__pycache__/

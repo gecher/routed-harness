@@ -90,6 +90,11 @@ export function decide(a: DecideArgs): Decision {
 	if (a.currentTier == null || a.level === "subtask") {
 		let t = advice.tier;
 		let rule = a.level === "subtask" ? "subtask_start" : "task_start";
+		if (a.level === "call" && advice.confidence < policy.step_down.min_engine_confidence) {
+			t = policy.start_tier;
+			rule = "task_start_default_tier";
+			notes.push(`engine confidence ${advice.confidence} below ${policy.step_down.min_engine_confidence}; using start tier`);
+		}
 		if (a.level === "subtask" && advice.confidence < policy.step_down.min_engine_confidence) {
 			t = policy.subtask.default_tier;
 			rule = "subtask_default_tier";
