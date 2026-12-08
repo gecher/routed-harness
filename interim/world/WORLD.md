@@ -24,9 +24,9 @@ Copperline is a payments company in Toronto with 220 engineers in 14 product tea
 
 ## Pi
 
-- Version pinned fleet-wide in the container image: `@earendil-works/pi-coding-agent` 1.5.x **[doc: Pi changelog]**. Pi runs inside a container per engineer; no provider keys on laptops.
+- Version pinned fleet-wide in the container image: `@earendil-works/pi-coding-agent` 1.8.0 **[doc: Pi changelog]**. Pi runs inside a container per engineer; no provider keys on laptops.
 - Pi builds the system prompt, tool list and history. Extensions can hook `before_provider_request` (replace the payload), `model_select`, `thinking_level_select`, `session_before_compact`, `session_compact`, `message_end` **[doc: Pi extensions]**.
-- `pi.setModel(model)` changes the session model and returns `false` if the provider has no auth configured **[doc: Pi extensions]**. Whether it applies to the next LLM call inside a running agent loop: **[obs: TODO]**.
+- `pi.setModel(model)` changes the session model and returns `false` if the provider has no auth configured **[doc: Pi extensions]**. A `pi.setModel()` made during a running agent loop applies at the very next LLM call: in our test the call after a tool result went to the new model (Pi 1.8.0, faux provider, `plugin/test/e2e/faux-run.ts`) **[obs: e2e faux-run, 2026-12-08]**. Pi 1.8.0 also offers virtual models whose `route()` runs before every request **[doc: Pi virtual models]**; the plugin uses that.
 - `pi.setThinkingLevel(level)`: off, minimal, low, medium, high, xhigh, max; clamped to what the model supports **[doc: Pi extensions]**.
 - After a model switch, Pi drops thinking blocks from earlier assistant messages made by a different model (since 1.3.0) **[doc: Pi changelog]**.
 - Compaction triggers on `threshold`, `overflow` or `manual`. It replaces early history with a summary, so the next request no longer matches the cached prefix. Compaction requests themselves use a fresh routing session and do not write cache **[doc: Pi compaction; Pi changelog]**.

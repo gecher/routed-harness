@@ -7,7 +7,8 @@
 | INC-1 | Anthropic cache lifetime 5 min by default, refreshed on each hit; 1 h option | doc | Prompt caching prices A |
 | INC-1 | Anthropic write 1.25× (5 min) / 2× (1 h) base input; read 0.05× on Opus 5.5 and Sonnet 5.5 | doc | Prompt caching prices A; Anthropic pricing |
 | INC-1 | Changing model affects cache reuse; caches are not shared across models | doc | Prompt caching prices B |
-| INC-1 | Switch made with `pi.setModel` during a run takes effect at the next LLM call | obs: TODO | Our test, run id to add |
+| INC-1 | A model change during a run takes effect at the next LLM call (both `pi.setModel` mid-run and virtual-model `route()`) | obs | `plugin/test/e2e/faux-run.ts`, result in `faux-run.result.json` (2026-12-08): calls went frontier → cheap after `setModel`, and mid → mid → frontier → frontier under the router |
+| INC-1 | Virtual models: `route()` runs before every request; switching between turns loses the prompt cache | doc | Pi virtual models |
 | INC-2 | Compaction replaces early history with a summary; requests fall back to the full request after compaction | doc | Pi changelog (1.5.1); Pi compaction |
 | INC-2 | Compaction requests use fresh routing sessions and do not write cache | doc | Pi compaction |
 | INC-2 | `session_before_compact` / `session_compact` events available to extensions | doc | Pi extensions |
@@ -30,5 +31,6 @@
 - **Pi extensions**: Pi, Extension API. https://docs.pi.dev/latest/extensions
 - **Pi compaction**: Pi, Compaction & Branch Summarization, `docs/compaction.md` in `@earendil-works/pi-coding-agent`. https://app.unpkg.com/@earendil-works/pi-coding-agent@0.83.0/files/docs/compaction.md
 - **Pi changelog**: `@earendil-works/pi-coding-agent` CHANGELOG, version 1.5.2 (2026-11-10). https://unpkg.com/@earendil-works/pi-coding-agent@1.5.2/CHANGELOG.md
+- **Pi virtual models**: Pi, Virtual Models, `docs/virtual-models.md` in `@earendil-works/pi-coding-agent` 1.8.0.
 - **Auto routers**: OpenRouter, Auto and Auto Code routers (cited in the Week 1 brief).
 - **Jev injection report 2026**: Pulumi, Route every Claude Code message to the right model with Jev, Pulumi blog (cited in the Week 1 brief).
