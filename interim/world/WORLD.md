@@ -76,3 +76,20 @@ All Pi containers call providers through Copperline's internal gateway (owned by
 | CI on each repo | GitHub Actions | Owning team |
 | Provider status pages | Anthropic, OpenAI | Anyone |
 | Pi fleet version and policy version per session | First line of each trace | Tooling team |
+
+## Where this world simplifies
+
+- **Prices and lifetimes are fixed.** Real providers change prices and may evict caches early under load; the world uses the published figures from 7–8 December 2026.
+- **One gateway that passes usage through unchanged.** Real gateways can add their own caching or retries, which would change reported tokens.
+- **Cache warmth is a clean on/off.** Anthropic refreshes the 5-minute lifetime on each hit and OpenAI's 30 minutes is a minimum, so in reality "warm" near the edge is uncertain. Pi's idle cache warming blurs it further.
+- **Effort changes rebuild the whole prefix.** On some Anthropic models the tool and system blocks survive an effort change; the world assumes the worst case.
+- **Copperline's people, teams and dashboards are invented.** The Pi behaviour, provider cache rules and prices are real and cited in `interim/SOURCES.md`.
+
+## What the incidents mean for the router built this week
+
+| Incident | Change made in plugin 0.1.0 | Where |
+|---|---|---|
+| INC-1 | Cache warmth tracked per model; 3-turn minimum before a step down; estimate and reported usage logged on every decision | `plugin/src/cost.ts`, `policy.ts`, `trace.ts` |
+| INC-2 | `session_compact` marks every cache cold and writes a compaction record | `plugin/src/index.ts` |
+| INC-3 | Effort change priced as a cache rebuild; effort held while the cache is warm | `cost.ts`, `policy.ts` (`effort_held_cache_warm`) |
+| INC-4 | Floor re-checked on every decision against paths named *and* edited; `lib/money/` on the list; engine output treated as advice only | `policy.ts` `isSensitive`, `policy.yaml` |
