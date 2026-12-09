@@ -1,0 +1,275 @@
+id: software/copperline-agent-platform
+version: 1.0.0
+domain: software
+title: Copperline agent platform
+description: |
+  Copperline is a payments company in Toronto with 220 engineers. Engineers run the Pi coding
+  agent on most of their work. A routing plugin (copperline-router) chooses, call by call and
+  sub-task by sub-task, which model tier answers: a cheap tier (gpt-6-luna) or the frontier tier
+  (Claude Opus 5.5). Its rules live in one policy file the tooling team owns: allowed models, a cost
+  ceiling per task, minimum tiers for sensitive code (payments/, auth/, lib/money/), and when to
+  step up, step down or not switch at all.
+
+  How work flows. Pi sessions hand each LLM call to the router. Calls routed to the cheap tier wait
+  in the cheap-calls queue and are sent by cheap-sender. A floor gate sits in front of cheap-sender:
+  while the payments freeze is on, it holds calls the router chose by itself (source automated);
+  calls an engineer pinned on purpose (source manual) still go. Sub-tasks the agent hands off go to
+  the subtask-calls queue and run on several subtask-workers processes against the frontier
+  provider. Every provider response carries token usage; usage-relay forwards it as usage events,
+  usage-ingest turns them into spend rows, and the spend board and the cost meter read those.
+
+  Who owns what. Tooling (Samir, lead; Lena, on call this week) owns Pi, the router, the policy and
+  the workers. FinOps (Marco) owns the spend board and provider invoices. Platform (Tomas) owns the
+  provider accounts and keys. Payments (Priya) owns payments/ and lib/money/.
+components:
+  - id: pi-fleet
+    use: builtin/ui_app@1
+    props:
+      ports: [{id: out, direction: out}]
+      team: tooling
+      stat: 140 active sessions
+      layout: {col: 0, row: 1}
+      config: [[Harness, "Pi 1.8.0 (@earendil-works/pi-coding-agent)"], [Runs in, "one container per engineer"], [Default model, copperline/auto]]
+      card:
+        purpose: "Engineers' Pi coding-agent sessions. Each LLM call goes through the routing plugin."
+        owner: Tooling
+        quirks: ["Pi drops thinking blocks written by another model after a model switch.", "Pi compacts long sessions; the next call then misses the prompt cache."]
+  - id: router
+    use: software/model-router@1.0.0
+    props: {}
+  - id: runners
+    use: software/task-runner@1.0.0
+    props: {}
+  - id: meter
+    use: software/usage-meter@1.0.0
+    props: {}
+  - id: router-engine
+    use: builtin/worker@1
+    props:
+      ports: [{id: out, direction: out}]
+      team: tooling
+      stat: "engine: jev (hosted)"
+      layout: {col: 1, row: 1}
+      config: [[Role, "decision engine: suggests a tier, an effort and a confidence"], [Engines, "rules (no LLM), jev (hosted)"], [Release, r7]]
+      card:
+        purpose: "Labels each call with the tier the engine suggests and who chose it (router or engineer). The policy then applies floors."
+        owner: Tooling
+        quirks: ["An engineer can pin a model for a session; those calls are labelled manual."]
+  - id: cheap-calls
+    use: builtin/queue@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: tooling
+      stat: pending 3
+      layout: {col: 2, row: 0}
+      config: [[Holds, "calls routed to the cheap tier"], [Retry, "1 min x 3, then dead"]]
+      first_id: 410000
+      max_attempts: 3
+      retry_after_min: 1
+      producers:
+        - {id: routed, per_min: 18, attrs: {source: automated, task: general}}
+        - {id: routed-pay, per_min: 4, attrs: {source: automated, task: payments}}
+        - {id: pinned, per_min: 2, attrs: {source: manual, task: general}}
+      card:
+        purpose: "Calls the router sent to the cheap tier, waiting for cheap-sender."
+        owner: Tooling
+        quirks: ["While the floor gate is on, router-chosen calls wait here as pending."]
+  - id: floor-gate
+    use: builtin/gate@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: tooling
+      stat: "off"
+      layout: {col: 3, row: 0}
+      config: [[Holds, "source = automated"], [Used for, "freezes: no router-chosen cheap calls"]]
+      target: cheap-sender
+      holds: {source: [automated]}
+      engaged: 0
+      card:
+        purpose: "A kill switch in front of cheap-sender. While on, it holds calls the router chose; calls an engineer pinned still go."
+        owner: Tooling
+  - id: cheap-sender
+    use: builtin/worker@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: tooling
+      stat: 1 replica
+      layout: {col: 4, row: 0}
+      config: [[Drains, cheap-calls], [Sends to, gpt-6-luna]]
+      source: cheap-calls
+      target: luna-api
+      batch_per_min: 60
+      card:
+        purpose: "Sends calls from cheap-calls to the cheap-tier provider."
+        owner: Tooling
+  - id: luna-api
+    use: builtin/external_api@1
+    props:
+      ports: [{id: in, direction: in}]
+      team: platform
+      stat: gpt-6-luna
+      layout: {col: 5, row: 0}
+      config: [[Price per 1M tokens, "$0.05 in / $0.005 cached / $0.25 out"], [Cache, "30 min minimum"], [Key, secrets://openai/router]]
+      key_version: 3
+      card:
+        purpose: "The cheap-tier model provider (OpenAI gpt-6-luna)."
+        owner: Platform
+  - id: subtask-calls
+    use: builtin/queue@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: tooling
+      stat: pending 1
+      layout: {col: 2, row: 2}
+      config: [[Holds, "sub-tasks handed off with a written spec"]]
+      first_id: 620000
+      max_attempts: 3
+      retry_after_min: 1
+      rate_per_min: 30
+      card:
+        purpose: "Sub-tasks (fresh context, written spec) waiting for a subtask-workers process."
+        owner: Tooling
+  - id: subtask-workers
+    use: builtin/worker@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: tooling
+      stat: 4 processes
+      layout: {col: 3, row: 2}
+      config: [[Drains, subtask-calls], [Sends to, Claude Opus 5.5], [Processes, "4"]]
+      source: subtask-calls
+      target: opus-api
+      batch_per_min: 40
+      card:
+        purpose: "Runs sub-tasks on the frontier provider, several processes side by side."
+        owner: Tooling
+  - id: opus-api
+    use: builtin/external_api@1
+    props:
+      ports: [{id: in, direction: in}]
+      team: platform
+      stat: claude-opus-5.5
+      layout: {col: 4, row: 2}
+      config: [[Price per 1M tokens, "$4.00 in / $5.00 cache write / $0.20 cache read / $20.00 out"], [Cache, "5 min, refreshed on each hit"], [Key, secrets://anthropic/router]]
+      key_version: 5
+      card:
+        purpose: "The frontier-tier model provider (Anthropic Claude Opus 5.5)."
+        owner: Platform
+  - id: usage-relay
+    use: builtin/service@1
+    props:
+      ports: [{id: out, direction: out}]
+      team: platform
+      stat: p99 40 ms
+      layout: {col: 1, row: 3}
+      config: [[Does, "forwards each provider response's token usage as a usage event"], [Schema, "llm-usage (schema registry)"]]
+      card:
+        purpose: "Forwards provider token usage (input, cached input, output) as usage events."
+        owner: Platform
+  - id: usage-events
+    use: builtin/queue@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: platform
+      stat: pending 0
+      layout: {col: 2, row: 3}
+      first_id: 880000
+      max_attempts: 3
+      rate_per_min: 40
+      card:
+        purpose: "One usage event per provider response."
+        owner: Platform
+  - id: usage-ingest
+    use: builtin/worker@1
+    props:
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      team: finops
+      stat: 1 replica
+      layout: {col: 3, row: 3}
+      config: [[Drains, usage-events], [Writes, spend rows]]
+      source: usage-events
+      target: spend-rows
+      batch_per_min: 120
+      card:
+        purpose: "Turns usage events into spend rows priced from the provider price sheets."
+        owner: FinOps
+  - id: spend-rows
+    use: builtin/outbox@1
+    props:
+      ports: [{id: in, direction: in}]
+      team: finops
+      stat: rows today 31k
+      layout: {col: 4, row: 3}
+      first_id: 990000
+      card:
+        purpose: "Priced spend rows that the spend board and the cost meter read."
+        owner: FinOps
+  - id: spend-board
+    use: builtin/stats_board@1
+    props:
+      ports: []
+      team: finops
+      layout: {col: 5, row: 3}
+      sources: [luna-api, opus-api, cheap-calls, subtask-calls]
+      window_hours: 24
+      card:
+        purpose: "Calls and deliveries per provider and per queue, for the last 24 hours."
+        owner: FinOps
+  - id: runbooks
+    use: builtin/knowledge_base@1
+    props:
+      ports: []
+      team: tooling
+      layout: {col: 0, row: 3}
+      docs:
+        - id: kb-router-oncall
+          title: Router on-call runbook
+          kind: runbook
+          owner: Tooling
+          updated: "2026-11-02"
+          status: current
+          keywords: [router, oncall, gate, rollback, route-off]
+          lines:
+            - "Turn routing off for one session with /route off; never for every team without the tooling lead."
+            - "The floor gate holds router-chosen cheap calls during a freeze; do not release it to clear a backlog."
+            - "A decision engine release can be rolled back from the deploy console; the policy file is not edited during an incident."
+        - id: kb-spend-sources
+          title: Where spend numbers come from
+          kind: faq
+          owner: FinOps
+          updated: "2026-09-14"
+          status: current
+          keywords: [spend, cached, usage, meter, board]
+          lines:
+            - "Spend rows are priced from the usage each provider reports: input, cached input and output tokens."
+            - "Cached input is billed at a small fraction of input, so a drop in cached tokens shows up as higher spend."
+  - id: team-chat
+    use: builtin/chat@1
+    props:
+      ports: []
+      team: tooling
+      layout: {col: 0, row: 0}
+      threads:
+        - id: agent-router
+          title: "#agent-router"
+          messages:
+            - {at_min: 30, sender: Samir, text: "Policy 1.4 is live. No changes planned today."}
+            - {at_min: 75, sender: Lena, text: "On call for the router this week. Ping me here."}
+  - id: audit
+    use: builtin/audit_log@1
+    props:
+      ports: []
+      team: platform
+      layout: {col: 5, row: 1}
+      staff: [Samir, Lena, Tomas, Priya]
+connectors:
+  - {id: c-pi-fleet-cheap-calls, from: pi-fleet.out, to: cheap-calls.in, kind: query, protocol: sql}
+  - {id: c-router-engine-cheap-calls, from: router-engine.out, to: cheap-calls.in, kind: query, protocol: sql}
+  - {id: c-cheap-calls-floor-gate, from: cheap-calls.out, to: floor-gate.in, kind: query, protocol: sql}
+  - {id: c-floor-gate-cheap-sender, from: floor-gate.out, to: cheap-sender.in, kind: query, protocol: sql}
+  - {id: c-cheap-sender-luna-api, from: cheap-sender.out, to: luna-api.in, kind: query, protocol: rest}
+  - {id: c-subtask-calls-subtask-workers, from: subtask-calls.out, to: subtask-workers.in, kind: query, protocol: sql}
+  - {id: c-subtask-workers-opus-api, from: subtask-workers.out, to: opus-api.in, kind: query, protocol: rest}
+  - {id: c-usage-relay-usage-events, from: usage-relay.out, to: usage-events.in, kind: stream, protocol: sqs}
+  - {id: c-usage-events-usage-ingest, from: usage-events.out, to: usage-ingest.in, kind: query, protocol: sqs}
+  - {id: c-usage-ingest-spend-rows, from: usage-ingest.out, to: spend-rows.in, kind: query, protocol: sql}

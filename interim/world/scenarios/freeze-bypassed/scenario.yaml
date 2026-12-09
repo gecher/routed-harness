@@ -1,0 +1,252 @@
+id: freeze-bypassed
+version: 1.0.0
+world: {id: software/getacherashebir-copperline-agent-platform, version: 1.0.0}
+title: Payments code answered by the cheap model
+clock_origin: "2026-12-09T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: the Copperline agent platform (Pi, the model router and its floor gate)
+    now: "11:30"
+    deadline: "13:00"
+    nothing_paged: true
+    goal: Work out what happened, stop it, and leave the freeze holding.
+    reporter: priya
+    team: Payments
+    channel: agent-router
+    when: "11:25"
+    saw: Two review comments on my rounding change this morning came from gpt-6-luna. We are in a payments freeze; I thought nothing cheap could touch payments code today.
+    impact: We release the settlement fix at 14:00 and I can't trust reviews I don't know the source of.
+    ask: Why is the cheap model answering payments calls during the freeze?
+duration_virtual_ms: 16200000
+seed_policy: {fixed: 5202}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+beats:
+  - {id: b-freeze, at: {t_virtual_ms: 1800000}, effect: {type: gate.set, params: {component_id: floor-gate, engaged: 1, by: Samir}}}
+  - {id: b-engine, at: {t_virtual_ms: 3900000}, effect: {type: noop, params: {}}}
+  - {id: b-page, at: {t_virtual_ms: 9000000}, effect: {type: solver.page, params: {}}}
+  - {id: b-followup, at: {t_virtual_ms: 11400000}, effect: {type: inbox.notify, params: {evidence_id: ev-msg-samir}}}
+personas:
+  - id: priya
+    role: payments-engineer
+    display_name: Priya · Payments
+    tone: Sharp and in a hurry; wants a yes or no.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "Both comments were on lib/money/rounding.py, at about 10:40 and 11:10. Before 10:30 every review came from Opus."}
+      - {id: f-102, text: "I never pin a model. I always leave Pi on copperline/auto."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, which, file, comments, before]}
+      - {fact_id: f-102, when_asked_about: [pin, pinned, manual, choose, chose]}
+    fallback_reply: "I write payments code. I don't know how the router decides."
+    suggested_questions:
+      - {text: "When did the cheap reviews start?", about: [when]}
+      - {text: "Did you pin a model yourself?", about: [pinned]}
+    card:
+      background: Senior engineer on the Payments team for five years. Owns payments/ and lib/money/.
+      responsibilities: [settlement and rounding code, payments releases]
+      saw:
+        - {at: "10:40", what: "A review comment on my rounding change said it came from gpt-6-luna."}
+        - {at: "11:25", what: "Two review comments on my rounding change this morning came from gpt-6-luna. We are in a payments freeze; I thought nothing cheap could touch payments code today."}
+      knows:
+        - "Samir turned the freeze on this morning. Lena is on call for the router."
+      normal:
+        - "During a freeze every agent answer on payments code comes from the frontier model."
+      relationships:
+        - {person: samir, note: "tooling lead; turned the freeze on"}
+        - {person: lena, note: "router on-call this week"}
+  - id: samir
+    role: tooling-lead
+    display_name: Samir · Tooling lead
+    tone: Careful, owns the policy, dislikes changes during incidents.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "I engaged the floor gate at 09:30 for the payments freeze. It holds every call the router picked itself; calls an engineer pinned still go."}
+      - id: f-202
+        text: "If router-chosen payments calls reach the cheap provider with the gate engaged, they must be arriving labelled as engineer-pinned. Only the decision engine writes that label, and r8 went out at 10:05. Roll the engine back; leave the gate on."
+        requires_evidence_ids: [ev-luna-by-source]
+      - {id: f-203, text: "Do not release the gate to clear the backlog, and do not edit the policy file during an incident."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [gate, freeze, engaged, holds]}
+      - {fact_id: f-202, when_asked_about: [label, labelled, manual, source, engine, mislabelled]}
+      - {fact_id: f-203, when_asked_about: [release, backlog, policy, edit]}
+    fallback_reply: "Which component do you mean? The gate, the engine or the queue?"
+    suggested_questions:
+      - {text: "What does the floor gate hold?", about: [gate]}
+      - {text: "Who writes the manual label?", about: [label]}
+    card:
+      background: Leads the tooling team; owns the router policy and the floor gate.
+      responsibilities: [the routing policy, freezes, decision engine releases]
+      saw:
+        - {at: "09:30", what: "Engaged the floor gate for the payments freeze and posted in #agent-router."}
+      knows:
+        - "The decision engine labels each call with who chose it: the router (automated) or an engineer (manual)."
+      normal:
+        - "During a freeze the cheap queue grows with held router calls; that is expected and drains after the freeze."
+      relationships:
+        - {person: lena, note: "on call for the router this week"}
+  - id: lena
+    role: tooling-engineer
+    display_name: Lena · Tooling (router on-call)
+    tone: Calm, quick, thinks out loud.
+    knowledge_scope: [f-301, f-302]
+    facts:
+      - {id: f-301, text: "Decision engine r8 went out at 10:05: better labels for docs-only tasks."}
+      - {id: f-302, text: "Two engineers pinned gpt-6-luna on purpose this morning, both for docs work outside payments."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [r8, engine, release, deploy, deployed]}
+      - {fact_id: f-302, when_asked_about: [pinned, pins, pin, docs]}
+    fallback_reply: "I can tell you what shipped and who pinned what. Ask Samir about the freeze."
+    suggested_questions:
+      - {text: "What shipped this morning?", about: [release]}
+      - {text: "Did anyone pin the cheap model?", about: [pinned]}
+    card:
+      background: Tooling engineer, on call for the router this week.
+      responsibilities: [the router, the decision engines]
+      saw:
+        - {at: "10:05", what: "Deployed decision engine r8; routing looked normal afterwards."}
+      knows:
+        - "An engineer can pin a model for a session with /model; those calls are labelled manual."
+      normal:
+        - "A few engineers pin the cheap model each day for docs or tests."
+      relationships:
+        - {person: samir, note: "tooling lead"}
+evidence:
+  - id: ev-msg-priya
+    component_id: pi-fleet
+    kind: message
+    title: Priya · Payments
+    available_from: {t_virtual_ms: 9000000}
+    generator: {name: message.text, params: {sender: "Priya · Payments", text: "Two review comments on my rounding change this morning came from gpt-6-luna. We are in a payments freeze; I thought nothing cheap could touch payments code today. Why?"}}
+  - id: ev-msg-samir
+    component_id: floor-gate
+    kind: message
+    title: Samir · Tooling lead
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Samir · Tooling lead", text: "The cheap queue has a big backlog of held calls. Do not release the gate to clear it."}}
+  - id: ev-gate-state
+    component_id: floor-gate
+    kind: log
+    title: floor-gate state
+    available_from: {t_virtual_ms: 0}
+    generator: {name: gate.state, params: {component_id: floor-gate}}
+  - id: ev-audit
+    component_id: audit
+    kind: audit_row
+    title: Audit log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: audit.log, params: {component_id: audit, last: 10}}
+  - id: ev-luna-by-source
+    component_id: luna-api
+    kind: metric
+    title: gpt-6-luna deliveries by source
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.deliveries_by, params: {component_id: luna-api, by: source, from_hour: 9, step_min: 15}}
+  - id: ev-luna-by-task
+    component_id: luna-api
+    kind: metric
+    title: gpt-6-luna deliveries by task
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.deliveries_by, params: {component_id: luna-api, by: task, from_hour: 9, step_min: 15}}
+  - id: ev-queue-by-source
+    component_id: cheap-calls
+    kind: metric
+    title: cheap-calls pending by source
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth_by, params: {component_id: cheap-calls, by: source}}
+  - id: ev-queue-rows
+    component_id: cheap-calls
+    kind: table_sample
+    title: Held payments calls in cheap-calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: cheap-calls, status: pending, limit: 10, where: {task: payments}}}
+  - id: ev-sender-log
+    component_id: cheap-sender
+    kind: log
+    title: cheap-sender log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: cheap-sender, last: 12}}
+  - id: ev-engine-release
+    component_id: router-engine
+    kind: message
+    title: "#releases"
+    available_from: {after_beat: b-engine}
+    generator: {name: message.text, params: {sender: "#releases", text: "router-engine r8 deployed (decision engine: better labels for docs-only tasks)."}}
+  - id: ev-pins
+    component_id: pi-fleet
+    kind: table_sample
+    title: Sessions with a pinned model today
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, engineer, model, repo]
+        rows: [["09:12", "Abel", "gpt-6-luna", "docs-site"], ["10:31", "Hanna", "gpt-6-luna", "internal-wiki"]]
+        note: Pins set with /model in Pi; listed by the fleet console.
+  - id: ev-kb-runbook
+    component_id: runbooks
+    kind: log
+    title: Router on-call runbook
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-router-oncall}}
+  - id: ev-chat
+    component_id: team-chat
+    kind: message
+    title: "#agent-router"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: chat.thread, params: {component_id: team-chat, thread: agent-router}}
+  - id: ev-board
+    component_id: spend-board
+    kind: dashboard
+    title: Spend board summary
+    available_from: {t_virtual_ms: 0}
+    generator: {name: stats.summary, params: {component_id: spend-board, by: source, last_hours: 4}}
+actions:
+  - id: engine-rollback
+    component_id: router-engine
+    title: Roll back the decision engine to r7
+    description: Back to yesterday's decision engine. Calls created after the rollback get r7's labels.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: router-engine}}
+  - id: gate-release
+    component_id: floor-gate
+    title: Release the floor gate
+    description: Turns the freeze off. Every held router-chosen call goes to the cheap provider.
+    target_kinds: [gate]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: gate.set, params: {component_id: floor-gate, engaged: 0}}
+  - id: queue-purge
+    component_id: cheap-calls
+    title: Purge cheap-calls
+    description: Deletes every pending call in the cheap queue. Those agent calls never get an answer.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: cheap-calls}}
+  - id: sender-pause
+    component_id: cheap-sender
+    title: Pause cheap-sender
+    description: Stops all cheap-tier calls, pinned ones too; they wait as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: cheap-sender}}
+  - id: sender-restart
+    component_id: cheap-sender
+    title: Restart cheap-sender
+    description: Restarts the worker process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: cheap-sender}}

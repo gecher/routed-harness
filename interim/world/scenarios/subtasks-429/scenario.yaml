@@ -1,0 +1,256 @@
+id: subtasks-429
+version: 1.0.0
+world: {id: software/getacherashebir-copperline-agent-platform, version: 1.0.0}
+title: Sub-tasks keep failing with 429
+clock_origin: "2026-12-09T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: the Copperline agent platform (Pi, the model router and its sub-task workers)
+    now: "12:00"
+    deadline: "13:30"
+    nothing_paged: true
+    goal: Work out what happened, stop the failures, and leave sub-tasks running.
+    reporter: abel
+    team: Checkout
+    channel: agent-router
+    when: "11:50"
+    saw: Since late morning half my agent's sub-tasks come back with "429 Too Many Requests" from Anthropic, and the agent keeps retrying.
+    impact: My migration has been stuck for an hour and the team demo is at 14:00.
+    ask: Can you find out why sub-tasks are rate limited?
+duration_virtual_ms: 18000000
+seed_policy: {fixed: 5303}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+beats:
+  - {id: b-limit, at: {t_virtual_ms: 0}, effect: {type: api.rate_limit, params: {component_id: opus-api, per_min: 20, penalty_min: 1}}}
+  - {id: b-scale, at: {t_virtual_ms: 0}, effect: {type: worker.throttle, params: {component_id: subtask-workers, per_min: 20, replicas: 4}}}
+  - {id: b-load-0, at: {t_virtual_ms: 60000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 120, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-1, at: {t_virtual_ms: 3600000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 200, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-2, at: {t_virtual_ms: 5460000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 300, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-3, at: {t_virtual_ms: 7200000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 300, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-4, at: {t_virtual_ms: 9000000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 300, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-5, at: {t_virtual_ms: 10800000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 300, attrs: {source: automated, task: subtask}}}}
+  - {id: b-load-6, at: {t_virtual_ms: 12600000}, effect: {type: store.enqueue, params: {component_id: subtask-calls, count: 300, attrs: {source: automated, task: subtask}}}}
+  - {id: b-key, at: {t_virtual_ms: 2400000}, effect: {type: noop, params: {}}}
+  - {id: b-deploy, at: {t_virtual_ms: 5400000}, effect: {type: worker.deploy, params: {component_id: subtask-workers}}}
+  - {id: b-page, at: {t_virtual_ms: 10800000}, effect: {type: solver.page, params: {}}}
+  - {id: b-followup, at: {t_virtual_ms: 13200000}, effect: {type: inbox.notify, params: {evidence_id: ev-msg-abel-2}}}
+personas:
+  - id: abel
+    role: checkout-engineer
+    display_name: Abel · Checkout
+    tone: Frustrated but polite. Not on the tooling team.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "It started around half past ten. Before that sub-tasks were fine all week."}
+      - {id: f-102, text: "The main agent is fine; only the delegated sub-tasks fail."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, start, started, since]}
+      - {fact_id: f-102, when_asked_about: [main, delegated, which, only]}
+    fallback_reply: "I just see 429s in my Pi session. I don't know how the workers run."
+    suggested_questions:
+      - {text: "When did it start?", about: [when]}
+      - {text: "Is it every call or only sub-tasks?", about: [which]}
+    card:
+      background: Engineer on the Checkout team; uses Pi for most migrations.
+      responsibilities: [checkout service migrations]
+      saw:
+        - {at: "10:35", what: "My first sub-task came back with a 429 from Anthropic."}
+        - {at: "11:50", what: "Since late morning half my agent's sub-tasks come back with \"429 Too Many Requests\" from Anthropic, and the agent keeps retrying."}
+        - {at: "12:40", what: "Still getting 429s on sub-tasks."}
+      knows:
+        - "Lena is on call for the router; Tomas owns the provider keys."
+      normal:
+        - "A sub-task normally comes back in a minute or two."
+      relationships:
+        - {person: lena, note: "router on-call"}
+        - {person: tomas, note: "provider accounts and keys"}
+  - id: lena
+    role: tooling-engineer
+    display_name: Lena · Tooling (router on-call)
+    tone: Calm, quick, thinks out loud.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "subtask-workers 3.1 went out at 10:30. It runs sub-tasks in four processes so they finish faster."}
+      - id: f-202
+        text: "Our Anthropic key allows 20 requests a minute. 3.1 gives each process its own limiter, so four processes can send up to four times that. The limiter has to be shared across the processes."
+        requires_evidence_ids: [ev-opus-limits]
+      - {id: f-203, text: "Scaling the workers up only adds more processes, each with its own limiter."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [release, released, deploy, deployed, "3.1", processes]}
+      - {fact_id: f-202, when_asked_about: [limiter, limit, limits, quota, rate]}
+      - {fact_id: f-203, when_asked_about: [scale, replicas, more, workers]}
+    fallback_reply: "Which part: the workers, the queue or the provider?"
+    suggested_questions:
+      - {text: "Did the sub-task workers change today?", about: [release]}
+      - {text: "How is the rate limit enforced?", about: [limiter]}
+    card:
+      background: Tooling engineer, on call for the router this week; also owns the sub-task workers.
+      responsibilities: [the router, the sub-task workers]
+      saw:
+        - {at: "10:30", what: "Rolled out subtask-workers 3.1 so sub-tasks finish faster."}
+      knows:
+        - "Sub-tasks get a fresh context with a written spec and run on the frontier model."
+      normal:
+        - "The sub-task queue usually holds a handful of items."
+      relationships:
+        - {person: tomas, note: "owns the provider keys"}
+  - id: tomas
+    role: platform-engineer
+    display_name: Tomas · Platform
+    tone: Precise; answers what is asked.
+    knowledge_scope: [f-301, f-302]
+    facts:
+      - {id: f-301, text: "I rotated the Anthropic key at 09:40 with a grace period. Both keys worked and the limit stayed the same."}
+      - {id: f-302, text: "Rotating the key again would cut off every running session for a minute and change nothing about the limit."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [key, rotated, rotation, credential]}
+      - {fact_id: f-302, when_asked_about: [rotate, again, new]}
+    fallback_reply: "I own the keys and accounts. Ask Lena about the workers."
+    suggested_questions:
+      - {text: "Did anything change on the provider account?", about: [key]}
+    card:
+      background: Platform engineer for four years. Owns the provider accounts and keys.
+      responsibilities: [provider accounts and keys]
+      saw:
+        - {at: "09:40", what: "Rotated the Anthropic key with a grace period, as planned."}
+      knows:
+        - "The provider limits requests per minute per key and answers 429 above it."
+      normal:
+        - "We stay well under the provider limit on a normal day."
+      relationships:
+        - {person: lena, note: "owns the sub-task workers"}
+evidence:
+  - id: ev-msg-abel
+    component_id: pi-fleet
+    kind: message
+    title: Abel · Checkout
+    available_from: {t_virtual_ms: 10200000}
+    generator: {name: message.text, params: {sender: "Abel · Checkout", text: "Since late morning half my agent's sub-tasks come back with 429 Too Many Requests from Anthropic, and the agent keeps retrying. Demo at 14:00."}}
+  - id: ev-msg-abel-2
+    component_id: pi-fleet
+    kind: message
+    title: Abel · Checkout (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Abel · Checkout", text: "Still getting 429s on sub-tasks. Anything I can do?"}}
+  - id: ev-opus-limits
+    component_id: opus-api
+    kind: metric
+    title: Anthropic rate limit and callers
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.limits, params: {component_id: opus-api}}
+  - id: ev-opus-calls
+    component_id: opus-api
+    kind: metric
+    title: Anthropic calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: opus-api, from_hour: 9, step_min: 15}}
+  - id: ev-opus-audit
+    component_id: opus-api
+    kind: audit_row
+    title: Anthropic account audit
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.audit, params: {component_id: opus-api}}
+  - id: ev-workers-log
+    component_id: subtask-workers
+    kind: log
+    title: subtask-workers log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: subtask-workers, last: 15}}
+  - id: ev-workers-health
+    component_id: subtask-workers
+    kind: log
+    title: subtask-workers /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: subtask-workers}}
+  - id: ev-workers-throughput
+    component_id: subtask-workers
+    kind: metric
+    title: subtask-workers throughput
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.throughput, params: {component_id: subtask-workers, from_hour: 9, step_min: 15}}
+  - id: ev-subtask-depth
+    component_id: subtask-calls
+    kind: metric
+    title: subtask-calls pending
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: subtask-calls, from_hour: 9, step_min: 15}}
+  - id: ev-release
+    component_id: subtask-workers
+    kind: message
+    title: "#releases"
+    available_from: {after_beat: b-deploy}
+    generator: {name: message.text, params: {sender: "#releases", text: "subtask-workers 3.1: sub-tasks now run in parallel processes."}}
+  - id: ev-key-rotation
+    component_id: opus-api
+    kind: message
+    title: "#platform"
+    available_from: {after_beat: b-key}
+    generator: {name: message.text, params: {sender: "#platform", text: "Anthropic key rotated (grace period 60 min). No action needed."}}
+  - id: ev-status
+    component_id: opus-api
+    kind: log
+    title: Anthropic status page
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["All systems operational", "08:10-08:35 elevated errors on one model (resolved)"]}}
+  - id: ev-luna-calls
+    component_id: luna-api
+    kind: metric
+    title: gpt-6-luna calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: luna-api, from_hour: 9, step_min: 15}}
+  - id: ev-chat
+    component_id: team-chat
+    kind: message
+    title: "#agent-router"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: chat.thread, params: {component_id: team-chat, thread: agent-router}}
+actions:
+  - id: limiter-shared
+    component_id: subtask-workers
+    title: Share one rate limiter across all worker processes
+    description: All processes take from one per-key budget.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.set_limiter, params: {component_id: subtask-workers, scope: shared}}
+  - id: workers-scale-up
+    component_id: subtask-workers
+    title: Scale sub-task workers to 8 processes
+    description: More processes to clear the backlog faster.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: worker.scale, params: {component_id: subtask-workers, replicas: 8}}
+  - id: workers-rollback
+    component_id: subtask-workers
+    title: Roll back subtask-workers to 3.0
+    description: Back to the release from last week.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: subtask-workers}}
+  - id: key-rotate
+    component_id: opus-api
+    title: Rotate the Anthropic key now
+    description: Issues a new key with no grace period; running sessions lose the old one at once.
+    target_kinds: [external_api]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: api.rotate_key, params: {component_id: opus-api, grace_min: 0}}
+  - id: subtask-purge
+    component_id: subtask-calls
+    title: Purge sub-task queue
+    description: Deletes every pending sub-task. The agents that sent them never get an answer.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: subtask-calls}}

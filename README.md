@@ -55,7 +55,7 @@ plugin/src/subtask.ts    sub-task spec and child Pi process
 plugin/src/trace.ts      decision records, /route text, receipt
 harness/                 Harbor agent for configuration Best
 scripts/                 install, run, build results
-interim/                 Sim Hours world, incidents, sources, admission, plays
+interim/                 Sim Hours world (world.yaml, 3 scenario public halves), sources, admission, plays
 runs/ traces/            Harbor output and decision records (committed)
 ```
 
