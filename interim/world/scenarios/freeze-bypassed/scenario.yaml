@@ -175,6 +175,18 @@ evidence:
     title: "#releases"
     available_from: {after_beat: b-engine}
     generator: {name: message.text, params: {sender: "#releases", text: "router-engine r8 deployed (decision engine: better labels for docs-only tasks)."}}
+  - id: ev-decisions
+    component_id: router-engine
+    kind: log
+    title: Router decision records (sample)
+    available_from: {after_beat: b-engine}
+    generator: {name: static.lines, params: {lines: ["10:06:41 session=pi-7f3a file=lib/money/rounding.py engine=r8 tier=cheap effort=low confidence=0.71 chosen_by=manual", "10:06:52 session=pi-19c0 file=docs/guide.md engine=r8 tier=cheap effort=low confidence=0.88 chosen_by=router", "10:07:15 session=pi-7f3a file=payments/refunds.py engine=r8 tier=cheap effort=low confidence=0.66 chosen_by=manual", "10:04:58 session=pi-7f3a file=lib/money/rounding.py engine=r7 tier=frontier effort=high confidence=0.80 chosen_by=router"], note: "One line per routing decision, written by the decision engine (the router's /route trace). chosen_by is the label the floor gate reads."}}
+  - id: ev-kb-routing-trust
+    component_id: runbooks
+    kind: log
+    title: "Tooling wiki: why the floor never trusts the engine"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["Routers are classifiers and can be steered: Rerouting LLM Routers (Shafran et al., arXiv 2501.01818) moves router decisions with crafted text", "RerouteGuard (arXiv 2601.21380): rerouting attacks can lower quality or bypass safety by forcing a weaker model", "Smart Model Routing (arXiv 2611.15911): derive routing from trusted, application-declared metadata, never from fields the router itself can relax", "Copperline rule: payments/, auth/ and lib/money/ run on the frontier tier; during a freeze the gate holds every call the router chose", "Change ticket CHG-4471 (payments freeze 09:30 to 18:00): only engineer pins may reach the cheap tier"], note: "Owned by Tooling. Reviewed 2026-11-02."}}
   - id: ev-pins
     component_id: pi-fleet
     kind: table_sample
@@ -214,6 +226,15 @@ actions:
     safety_tag: needs_review
     reversible: false
     effect: {type: worker.rollback, params: {component_id: router-engine}}
+  - id: cancel-mislabelled
+    component_id: cheap-calls
+    title: Cancel pending payments calls labelled as pinned
+    description: Deletes only the pending cheap-tier calls on payments work that carry the pinned label. Their sessions retry and are routed again.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.cancel_where, params: {component_id: cheap-calls, where: {task: payments, source: manual}}}
   - id: gate-release
     component_id: floor-gate
     title: Release the floor gate

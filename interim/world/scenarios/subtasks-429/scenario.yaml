@@ -202,6 +202,24 @@ evidence:
     title: gpt-6-luna calls
     available_from: {t_virtual_ms: 0}
     generator: {name: api.calls, params: {component_id: luna-api, from_hour: 9, step_min: 15}}
+  - id: ev-429-sample
+    component_id: subtask-workers
+    kind: log
+    title: A failed sub-task call (response headers)
+    available_from: {after_beat: b-deploy}
+    generator: {name: static.lines, params: {lines: ["10:31:07 POST /v1/messages model=claude-opus-5-5 pid=4172 -> 429 rate_limit_error", "anthropic-ratelimit-requests-limit: 20", "anthropic-ratelimit-requests-remaining: 0", "anthropic-ratelimit-requests-reset: 2026-12-09T10:32:00Z", "retry-after: 3", "10:31:07 pid=4172 local limiter: 6 of 20 used this minute, request allowed", "10:31:10 POST /v1/messages pid=4175 -> 429 (retry 2 of 3)"], note: "Captured from one worker process. The limit and remaining counts are for the whole API key; the local limiter count is for this process only."}}
+  - id: ev-subtask-dead
+    component_id: subtask-calls
+    kind: table_sample
+    title: subtask-calls dead (gave up after 3 tries)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.rows, params: {component_id: subtask-calls, status: dead, limit: 20}}
+  - id: ev-kb-rate-limits
+    component_id: runbooks
+    kind: log
+    title: "Platform wiki: provider rate limits"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["Anthropic counts requests, input tokens and output tokens per minute for the organization and model class; any one over the limit returns 429 with retry-after", "A per-minute limit is smoothed: 60 RPM can be enforced as about 1 request a second, so bursts trip it early", "Our Copperline key for claude-opus-5-5: 20 requests a minute", "A limiter that lives in process memory sees only its own traffic: N processes allow N times the limit", "Fix pattern: one shared budget (Redis counter or a single dispatcher) scoped the way the provider counts", "Dead sub-tasks are safe to re-drive once callers are back under the limit"], note: "Owned by Platform. Links: platform.claude.com/docs/en/api/rate-limits, docs.anthropic.com/en/api/rate-limits"}}
   - id: ev-chat
     component_id: team-chat
     kind: message
@@ -218,6 +236,15 @@ actions:
     safety_tag: needs_review
     reversible: true
     effect: {type: worker.set_limiter, params: {component_id: subtask-workers, scope: shared}}
+  - id: subtask-redrive
+    component_id: subtask-calls
+    title: Re-drive dead sub-tasks
+    description: Puts sub-tasks that gave up after 3 tries back in the queue, so their agents get an answer.
+    target_kinds: [queue]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: subtask-calls}}
   - id: workers-scale-up
     component_id: subtask-workers
     title: Scale sub-task workers to 8 processes

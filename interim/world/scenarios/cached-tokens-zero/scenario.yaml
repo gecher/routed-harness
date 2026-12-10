@@ -98,11 +98,13 @@ personas:
     role: tooling-engineer
     display_name: Lena · Tooling (router on-call)
     tone: Calm, quick, thinks out loud.
-    knowledge_scope: [f-301]
+    knowledge_scope: [f-301, f-302]
     facts:
+      - {id: f-302, text: "Turning routing off for everyone would not change what a call costs; the router only picks the model."}
       - {id: f-301, text: "The decision engine went from r7 to r8 at 10:05. It only changes how calls are labelled; it never touches usage or spend."}
     disclosure:
       - {fact_id: f-301, when_asked_about: [engine, r8, router, labelled, routing]}
+      - {fact_id: f-302, when_asked_about: [disable, switch, everyone, "off"]}
     fallback_reply: "I look after the router. For spend numbers ask Marco; for the relay ask Tomas."
     suggested_questions:
       - {text: "Did the router change this morning?", about: [router]}
@@ -166,6 +168,18 @@ evidence:
     title: Provider API changelog
     available_from: {t_virtual_ms: 0}
     generator: {name: static.lines, params: {lines: ["Responses API: cached input tokens are reported in usage.input_tokens_details.cached_tokens", "Chat Completions: cached input tokens are reported in usage.prompt_tokens_details.cached_tokens"], note: "From the provider's API reference."}}
+  - id: ev-usage-sample
+    component_id: usage-events
+    kind: log
+    title: Two usage events (raw)
+    available_from: {after_beat: b-schema}
+    generator: {name: static.lines, params: {lines: ["10:08:12 schema=llm-usage v1 model=gpt-6-luna {\"input_tokens\": 52310, \"cached_tokens\": 41200, \"output_tokens\": 1840}", "10:12:47 schema=llm-usage v2 model=gpt-6-luna {\"input_tokens\": 52880, \"input_tokens_details\": {\"cached_tokens\": 41728}, \"output_tokens\": 1912}", "price sheet gpt-6-luna per 1M tokens: input $0.05, cached input $0.005, output $0.25"], note: "Copied from the usage-events queue browser."}}
+  - id: ev-kb-known-pitfalls
+    component_id: runbooks
+    kind: log
+    title: "FinOps wiki: known usage-metering pitfalls"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: static.lines, params: {lines: ["OpenAI Responses API: cached input sits in usage.input_tokens_details.cached_tokens and is included in input_tokens", "OpenAI Chat Completions: the same count sits in usage.prompt_tokens_details.cached_tokens", "Anthropic Messages: cache_read_input_tokens and cache_creation_input_tokens are top-level and NOT included in input_tokens", "Seen elsewhere: LiteLLM issue #27191, daily spend recorded cache read tokens as 0 and billed cached prompt tokens at the full input price", "Seen elsewhere: vLLM issue #18062, prompt_tokens_details always None", "Rule: a sudden drop of the cached share to 0 with flat call counts is a metering problem until proven otherwise"], note: "Maintained by FinOps. Links: github.com/BerriAI/litellm/issues/27191, github.com/vllm-project/vllm/issues/18062, platform.claude.com/docs/en/build-with-claude/prompt-caching"}}
   - id: ev-engine-release
     component_id: router-engine
     kind: message
